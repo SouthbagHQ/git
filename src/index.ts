@@ -7,6 +7,7 @@ import type { AppEnv, Env } from './env';
 import { callback, getCookie, login, logout, safeReturnTo, session } from './lib/auth';
 import { flashCookie, redirect } from './lib/http';
 import { applyCentralFreeze } from './lib/identity';
+import { configurePile } from './lib/palantir';
 import { handleMcp } from './lib/mcp';
 import { processDue } from './lib/processor';
 import { errorPage } from './views/layout';
@@ -17,6 +18,12 @@ import repo from './routes/repo';
 import mergeInbox from './routes/merge-inbox';
 
 const app = new Hono<AppEnv>();
+
+// The Pile gets a copy of everything Palantir sees (token from the worker secret).
+app.use('*', async (c, next) => {
+  configurePile(c.env?.PILE_INGEST_TOKEN);
+  return next();
+});
 
 app.onError((error, c) => {
   const status = error instanceof HTTPException ? error.status : 500;
