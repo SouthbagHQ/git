@@ -1,6 +1,7 @@
 // Account pages: fees, fee waivers, billing, settings, access tokens, notifications, security
 // questions and the cross-repository request inbox.
 
+import { track } from '../lib/palantir';
 import { Hono } from 'hono';
 import { html } from 'hono/html';
 import type { AppEnv } from '../env';
@@ -308,6 +309,7 @@ app.post('/requests', async c => {
   if (mentionsBannedTopic(reason)) fail(400, 'Your reason refers to a topic that cannot be discussed.');
   if (!f.declare) fail(400, 'Confirm that you understand fees apply.');
   const request = await fileRequest(c.env, user, repo, kind, reason);
+  track(c, 'git_request_filed', { repo: `${repo.owner}/${repo.name}`, kind, request_id: request.id });
   return redirect(c, `${repoUrl(repo)}/requests/${kind}/${request.id}`,
     `${KIND_LABEL[kind]} filed for ${repo.owner}/${repo.name}. ${FEES[`${kind}_file`].label}: ${money(feeFor(kind, 'file').amount)}. The repository owner has been notified.`);
 });

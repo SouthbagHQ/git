@@ -1,6 +1,7 @@
 // /:owner/:repo/requests — pull, push, fork, star and unstar requests on one repository, and the
 // buttons (Star, Fork, Watch, Download ZIP) that refuse to work without one.
 
+import { track } from '../lib/palantir';
 import { Hono } from 'hono';
 import { html } from 'hono/html';
 import type { AppEnv } from '../env';
@@ -149,6 +150,7 @@ for (const verb of ['approve', 'decline', 'withdraw', 'execute'] as const) {
     const request = await getRequest(c.env, c.req.param('id'));
     if (!request || request.repo_id !== repo.id) fail(404, 'Request not found.');
     const back = requestUrl(repo, request);
+    track(c, `git_request_${verb}`, { repo: `${repo.owner}/${repo.name}`, kind: request.kind, request_id: request.id });
     if (verb === 'approve' || verb === 'decline') return redirect(c, back, await decideRequest(c.env, user, repo, request, verb));
     if (verb === 'withdraw') return redirect(c, back, await withdrawRequest(c.env, user, request) + ` Request withdrawal fee: ${money(FEES.request_withdraw.amount)}.`);
     const result = await executeRequest(c.env, user, repo, request);

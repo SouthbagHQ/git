@@ -1,6 +1,7 @@
 // /:owner/:repo/issues. Issue #1 is always The Issue: raised by Kevin, resolved in 2019, locked and
 // immutable. Nothing about it can be changed, by anyone.
 
+import { track } from '../lib/palantir';
 import { Hono } from 'hono';
 import { html } from 'hono/html';
 import type { AppEnv, Ctx, Repo } from '../env';
@@ -131,6 +132,7 @@ app.post('/:owner/:repo/issues/new', async c => {
     .bind(repo.id).first<{ number: number }>();
   await c.env.DB.prepare(`INSERT INTO issues (id, repo_id, number, author_id, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
     .bind(newId(), repo.id, row!.number, user.id, title, body, Date.now()).run();
+  track(c, 'git_issue_opened', { repo: `${repo.owner}/${repo.name}`, number: row!.number, title });
   await chargeFee(c.env, user, 'issue_file', `${repo.owner}/${repo.name}#${row!.number}`);
   if (repo.owner_id !== user.id) await notify(c.env, repo.owner_id, `${user.username} opened issue #${row!.number} on ${repo.owner}/${repo.name}.`, `${repoUrl(repo)}/issues/${row!.number}`);
   return redirect(c, `${repoUrl(repo)}/issues/${row!.number}`, `Issue opened. Issue filing fee: ${money(FEES.issue_file.amount)}.`);
@@ -182,6 +184,7 @@ for (const verb of ['close', 'reopen'] as const) {
     if (user.id !== repo.owner_id && user.id !== issue.author_id) fail(403, 'Only the repository owner or the author can do that.');
     await c.env.DB.prepare('UPDATE issues SET state = ?, closed_at = ? WHERE id = ?')
       .bind(verb === 'close' ? 'closed' : 'open', verb === 'close' ? Date.now() : null, issue.id).run();
+    track(c, verb === 'close' ? 'git_issue_closed' : 'git_issue_reopened', { repo: `${repo.owner}/${repo.name}`, number: issue.number });
     return redirect(c, `${repoUrl(repo)}/issues/${issue.number}`, verb === 'close' ? 'Issue marked resolved.' : 'Issue reopened.');
   });
 }
