@@ -3,6 +3,7 @@
 // owner (execution fee). Conflicting files are decided at random and the merge is committed by
 // Kevin <Kevin@southbag.cc> as "Resolved merge conflict" (plus the conflict resolution fee).
 
+import { track } from '../lib/palantir';
 import { Hono } from 'hono';
 import { html } from 'hono/html';
 import type { AppEnv, Ctx, Repo } from '../env';
@@ -122,6 +123,7 @@ app.post('/:owner/:repo/merge-requests/new', async c => {
     .bind(repo.id).first<{ number: number }>();
   await c.env.DB.prepare(`INSERT INTO merge_requests (id, repo_id, number, author_id, title, body, source_repo_id, source_branch, target_branch, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(newId(), repo.id, row!.number, user.id, title, body, source.id, sourceBranch, target, Date.now()).run();
+  track(c, 'git_merge_request_opened', { repo: `${repo.owner}/${repo.name}`, number: row!.number, title, source_branch: sourceBranch, target_branch: target });
   await chargeFee(c.env, user, 'merge_file', `${repo.owner}/${repo.name}!${row!.number}`);
   if (repo.owner_id !== user.id) await notify(c.env, repo.owner_id, `${user.username} filed merge request !${row!.number} on ${repo.owner}/${repo.name}.`, `${repoUrl(repo)}/merge-requests/${row!.number}`);
   return redirect(c, `${repoUrl(repo)}/merge-requests/${row!.number}`, `Merge request filed. Filing fee: ${money(FEES.merge_file.amount)}.`);
@@ -231,6 +233,7 @@ app.post('/:owner/:repo/merge-requests/:number/merge', async c => {
   const claimed = await c.env.DB.prepare(`UPDATE merge_requests SET status = 'merged', merged_by = ?, merged_at = ? WHERE id = ? AND status = 'approved'`)
     .bind(user.id, Date.now(), mr.id).run();
   if (!claimed.meta.changes) fail(409, 'This merge request cannot be merged.');
+  track(c, 'git_merge_request_merged', { repo: `${repo.owner}/${repo.name}`, number: mr.number });
 
   const store = new ObjectStore(c.env, repo.network_id);
   const result = await mergeCommits(store, { ours, theirs });

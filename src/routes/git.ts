@@ -10,6 +10,7 @@
 // always allowed, and ok'd ref updates are applied here with setRef (in production refs only move
 // through reviewPush / src/lib/pushes.ts). Both vars are only ever set with `wrangler dev --var`.
 
+import { track } from '../lib/palantir';
 import { Hono, type Context } from 'hono';
 import type { AppEnv, Env, Repo, User } from '../env';
 import { beforeFetch, beforeListRefs, beforePush, gitAuthenticate, reviewPush } from '../lib/policy';
@@ -132,6 +133,7 @@ git.post('/:owner/:repo/git-upload-pack', async (c) => {
   if (s instanceof Response) return s;
   const store = new ObjectStore(c.env, s.repo.network_id);
   const body = await readBody(c);
+  track(c, 'git_pull', { repo: `${s.repo.owner}/${s.repo.name}`, bytes: body.length }, s.user);
   return respond(await uploadPack(store, body, policyFor(c, s.user, s.repo)), 'application/x-git-upload-pack-result');
 });
 
@@ -140,6 +142,7 @@ git.post('/:owner/:repo/git-receive-pack', async (c) => {
   if (s instanceof Response) return s;
   const store = new ObjectStore(c.env, s.repo.network_id);
   const body = await readBody(c);
+  track(c, 'git_push', { repo: `${s.repo.owner}/${s.repo.name}`, bytes: body.length }, s.user);
   return respond(
     await receivePack(c.env, s.repo, store, body, policyFor(c, s.user, s.repo)),
     'application/x-git-receive-pack-result',
